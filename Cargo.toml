@@ -1,0 +1,44 @@
+[package]
+name        = "elisa"
+version     = "0.1.0"
+edition     = "2024"
+rust-version = "1.85"
+
+[lib]
+name        = "elisa_rs"
+crate-type  = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3             = { version = "0.28", features = ["abi3-py39"] }
+tokio            = { version = "1",    features = ["full"] }
+tokio-stream     = "0.1"
+reqwest          = { version = "0.12", features = ["json", "stream"] }
+serde            = { version = "1.0",  features = ["derive"] }
+serde_json       = "1.0"
+serde_yaml       = "0.9"
+lancedb          = "0.27"
+hostname         = "0.4"
+arrow-array      = "57.3"
+arrow-schema     = "57.3"
+anyhow           = "1.0"
+thiserror        = "1.0"
+tracing          = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid             = { version = "1.8",  features = ["v4"] }
+chrono           = "0.4"
+dirs             = "5.0"
+tokio-util       = { version = "0.7",  features = ["codec"] }
+tempfile         = "3.10"
+
+[dev-dependencies]
+mockito = "1.4"
+
+[features]
+extension-module = ["pyo3/extension-module"]
+default = []
+
+[profile.release]
+opt-level     = 3
+lto           = true
+codegen-units = 1
+strip         = true
