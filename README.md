@@ -1,60 +1,62 @@
+*English · [Português](README.pt-BR.md)*
+
 # ELISA — Engine for Long-term Intelligence and Semantic Access
 
-ELISA é a **camada de memória semântica de longo prazo** que transforma o [Hermes Agent](https://github.com/nousresearch/hermes-agent) de um executor *stateless* em uma infraestrutura contínua de IA pessoal com estado persistente. Construída nativamente em **Rust** para máxima performance, atua como extensão nativa Python via **PyO3**, provendo contexto profundo em tempo real para os loops agênticos.
+ELISA is the **long-term semantic memory layer** that transforms [Hermes Agent](https://github.com/nousresearch/hermes-agent) from a stateless executor into a persistent personal AI infrastructure. Built natively in **Rust** for maximum performance, it acts as a native Python extension via **PyO3**, providing deep real-time context to agentic loops.
 
-Com RAG local embarcado ([LanceDB](https://lancedb.github.io/lancedb/) + embeddings [Ollama](https://ollama.com)), a ELISA recupera semanticamente sessões de semanas e meses atrás, injetando conclusões históricas relevantes na sessão atual — sem intermediários remotos e zero overhead de IPC.
+With local embedded RAG ([LanceDB](https://lancedb.github.io/lancedb/) + [Ollama](https://ollama.com) embeddings), ELISA semantically retrieves sessions from weeks and months ago, injecting relevant historical conclusions into the current session — no remote intermediaries, zero IPC overhead.
 
 ---
 
-## 🧠 Arquitetura (PyO3 Memory Plugin)
+## 🧠 Architecture (PyO3 Memory Plugin)
 
-ELISA opera como um **plugin de memória nativo** do Hermes Agent v0.8.0, carregado diretamente pelo runtime Python do agente.
+ELISA operates as a **native memory plugin** for Hermes Agent v0.8.0, loaded directly by the agent's Python runtime.
 
 ```text
 Hermes Agent (Python 3.11)
   └── plugins/memory/elisa/
         ├── __init__.py  → ElisaProvider (MemoryProvider ABC)
-        └── elisa_rs.so  → Extensão Rust compilada (PyO3 / abi3)
-              ├── initialize()   → Abre LanceDB em ~/.elisa/memory.lance
+        └── elisa_rs.so  → Compiled Rust extension (PyO3 / abi3)
+              ├── initialize()   → Opens LanceDB at ~/.elisa/memory.lance
               ├── retrieve(q, k) → Ollama embed → cosine search → top-k
               └── save(q, c)     → Ollama embed → LanceDB write
 ```
 
-### Ciclo de Vida no Hermes v0.8.0
+### Hermes v0.8.0 Lifecycle
 
-| Hook do MemoryProvider | O que a ELISA faz |
+| MemoryProvider Hook | What ELISA Does |
 | :--- | :--- |
-| `initialize(session_id)` | Abre o LanceDB store |
-| `system_prompt_block()` | Injeta status da memória no system prompt |
-| `prefetch(query)` | Embed via Ollama → busca por similaridade cosseno → retorna top-5 |
-| `sync_turn(user, assistant)` | Salva o turno com embedding no LanceDB (filtra turnos triviais) |
-| `on_session_end(messages)` | Log de encerramento (extensível para sumarização) |
-| `shutdown()` | Fecha conexões |
+| `initialize(session_id)` | Opens the LanceDB store |
+| `system_prompt_block()` | Injects memory status into the system prompt |
+| `prefetch(query)` | Embeds via Ollama → cosine similarity search → returns top-5 |
+| `sync_turn(user, assistant)` | Saves the turn with embedding to LanceDB (filters trivial turns) |
+| `on_session_end(messages)` | Shutdown logging (extensible for summarization) |
+| `shutdown()` | Closes connections |
 
-### Características
+### Key Features
 
-- **FFI Direta**: Python → Rust sem subprocessos. `.so` carregado uma vez via `import`.
-- **RAG Local**: Embeddings `nomic-embed-text-v2-moe` (768 dims, MoE) via Ollama localhost.
-- **Banco Vetorial Embarcado**: LanceDB — zero daemon, dados em `~/.elisa/memory.lance`.
-- **Graceful Degradation**: Ollama offline → basic retrieval. LanceDB vazio → sessão sem memória. Nunca aborta.
+- **Direct FFI**: Python → Rust with no subprocesses. `.so` loaded once via `import`.
+- **Local RAG**: `nomic-embed-text-v2-moe` embeddings (768 dims, MoE) via Ollama localhost.
+- **Embedded Vector DB**: LanceDB — zero daemon, data stored at `~/.elisa/memory.lance`.
+- **Graceful Degradation**: Ollama offline → basic retrieval. Empty LanceDB → session without memory. Never aborts.
 
 ---
 
-## 🏗 Estrutura do Projeto
+## 🏗 Project Structure
 
 ```text
 elisa/
 ├── src/
-│   ├── lib.rs            # PyO3 entrypoint — registra funções e classes no módulo Python
-│   ├── memory.rs         # Pipeline RAG: LanceDB store + Ollama embeddings + retrieve/save
-│   ├── agent.rs          # Cliente MiniMax API + construção de system prompt
-│   ├── shell.rs          # Execução de comandos shell e I/O de arquivos
-│   ├── profile.rs        # Carregamento e validação do .elisa_profile.md
-│   ├── error.rs          # Tipos de erro centralizados (thiserror)
-│   └── models.rs         # Modelos de dados (Document, SearchResult, VectorRecord)
+│   ├── lib.rs            # PyO3 entrypoint — registers functions and classes
+│   ├── memory.rs         # RAG pipeline: LanceDB store + Ollama embeddings + retrieve/save
+│   ├── agent.rs          # MiniMax API client + system prompt construction
+│   ├── shell.rs          # Shell command execution and file I/O
+│   ├── profile.rs        # .elisa_profile.md loader and validator
+│   ├── error.rs          # Centralized error types (thiserror)
+│   └── models.rs         # Data models (Document, SearchResult, VectorRecord)
 ├── python/
-│   ├── elisa_rs/         # Lib nativa compilada via maturin (elisa_rs.abi3.so)
-│   └── elisa_provider.py # MemoryProvider para o Hermes Agent v0.8.0
+│   ├── elisa_rs/         # Native lib compiled via maturin (elisa_rs.abi3.so)
+│   └── elisa_provider.py # MemoryProvider for Hermes Agent v0.8.0
 ├── tests/
 │   └── integration_test.rs
 ├── Cargo.toml
@@ -62,9 +64,9 @@ elisa/
 └── pyproject.toml
 ```
 
-### Módulos Rust Expostos ao Python (`lib.rs`)
+### Rust Modules Exposed to Python (`lib.rs`)
 
-| Módulo | Classes / Funções expostas |
+| Module | Exposed Classes / Functions |
 | :--- | :--- |
 | **memory** | `PyMemoryEntry`, `initialize()`, `retrieve()`, `save()`, `clear()` |
 | **profile** | `Profile`, `load_profile()`, `format_for_prompt()` |
@@ -73,26 +75,26 @@ elisa/
 
 ---
 
-## 🔒 Separação de Layers de Memória
+## 🔒 Memory Layer Separation
 
-| Layer | Gerenciado por | Persistência |
+| Layer | Managed By | Persistence |
 | :--- | :--- | :--- |
-| **`.elisa_profile.md`** | Usuário (edição manual) | Identidade imutável — read-only para agentes |
-| **LanceDB** (`~/.elisa/memory.lance`) | **ELISA** (`memory.rs`) | Arquivo semântico de longo prazo entre sessões |
-| **`MEMORY.md`** | Hermes Agent | Memória de trabalho do projeto ativo |
-| **`USER.md`** | Hermes Agent | Preferências incrementais do usuário |
+| **`.elisa_profile.md`** | User (manual edit) | Immutable identity — read-only for agents |
+| **LanceDB** (`~/.elisa/memory.lance`) | **ELISA** (`memory.rs`) | Long-term semantic archive across sessions |
+| **`MEMORY.md`** | Hermes Agent | Working memory for the active project |
+| **`USER.md`** | Hermes Agent | Incremental user preferences |
 
-**Restrição**: ELISA nunca lê/escreve `MEMORY.md` ou `USER.md`. Hermes nunca toca `.elisa_profile.md`.
+**Constraint**: ELISA never reads/writes `MEMORY.md` or `USER.md`. Hermes never touches `.elisa_profile.md`.
 
 ---
 
-## 💻 Pré-Requisitos
+## 💻 Prerequisites
 
 - **Rust 1.85+** (Edition 2024)
 - **Python 3.9+**
-- **Hermes Agent v0.8.0+** — versão mínima com `MemoryProvider` ABC e hooks de sessão
-- **Maturin v1.7+** — build toolchain Rust → Python
-- **Ollama** com o modelo de embeddings:
+- **Hermes Agent v0.8.0+** — minimum version with `MemoryProvider` ABC and session hooks
+- **Maturin v1.7+** — Rust → Python build toolchain
+- **Ollama** with the embedding model:
   ```bash
   ollama serve &
   ollama pull nomic-embed-text-v2-moe
@@ -100,52 +102,52 @@ elisa/
 
 ---
 
-## 🛠 Instalação
+## 🛠 Installation
 
 ```bash
-# 1. Crie/ative a venv e garanta pip disponível
+# 1. Create/activate venv and ensure pip is available
 python3 -m venv .venv
 source .venv/bin/activate
 python3 -m ensurepip --upgrade
 
-# 2. Instale o build toolchain
+# 2. Install the build toolchain
 python3 -m pip install maturin
 
-# 3. Compile a extensão nativa em modo release
+# 3. Compile the native extension in release mode
 maturin develop --release
 
-# 4. Instale o plugin no Hermes Agent
+# 4. Install the plugin into Hermes Agent
 mkdir -p ~/.hermes/hermes-agent/plugins/memory/elisa
 ln -sf "$(pwd)/python/elisa_provider.py" \
        ~/.hermes/hermes-agent/plugins/memory/elisa/__init__.py
 ln -sf "$(pwd)/python/elisa_rs/elisa_rs.abi3.so" \
        ~/.hermes/hermes-agent/plugins/memory/elisa/elisa_rs.so
 
-# 5. Configure o provider no ~/.hermes/config.yaml
-#    Na seção 'memory:', defina:
+# 5. Set the provider in ~/.hermes/config.yaml
+#    Under the 'memory:' section, set:
 #      provider: 'elisa'
 ```
 
-### Verificação
+### Verification
 
 ```bash
 hermes memory status
-# Deve exibir:
+# Expected output:
 #   Plugin:    installed ✓
 #   Status:    available ✓
 ```
 
-> **Nota:** Os symlinks podem ser perdidos após um `hermes update`. Reexecute o passo 4 se necessário.
+> **Note:** Symlinks may be lost after a `hermes update`. Re-run step 4 if needed.
 
 ---
 
-## ⚙️ Variáveis de Ambiente
+## ⚙️ Environment Variables
 
 ```bash
-# == Obrigatória (usada pelo agent.rs para inferência MiniMax) ==
-export MINIMAX_API_KEY="sua_chave"
+# == Required (used by agent.rs for MiniMax inference) ==
+export MINIMAX_API_KEY="your_key"
 
-# == Opcionais (com valores default) ==
+# == Optional (with default values) ==
 export MINIMAX_BASE_URL="https://api.minimax.io/v1"    # default
 export MINIMAX_MODEL="MiniMax-M2.7"                    # default
 export OLLAMA_BASE_URL="http://localhost:11434"         # default
@@ -156,38 +158,38 @@ export ELISA_LOG_LEVEL="info"                          # trace|debug|info|warn|e
 
 ---
 
-## 🧪 Desenvolvimento
+## 🧪 Development
 
 ```bash
-# Testes unitários (mockito para HTTP, tempfile para LanceDB)
+# Unit tests (mockito for HTTP, tempfile for LanceDB)
 cargo test
 
 # Lint
 cargo clippy -- -D warnings
 
-# Formatação
+# Format
 cargo fmt
 
-# Após qualquer mudança em src/: recompilar
+# After any change in src/: rebuild
 maturin develop --release
 ```
 
-> **⚠️** Não altere a dimensão vetorial `768` sem reindexar: `rm -rf ~/.elisa/memory.lance` e recriar.
+> **⚠️** Do not change the `768` vector dimension without reindexing: `rm -rf ~/.elisa/memory.lance` and recreate.
 
 ---
 
-## 📊 Schema LanceDB
+## 📊 LanceDB Schema
 
-| Campo | Tipo Arrow | Descrição |
+| Field | Arrow Type | Description |
 | :--- | :--- | :--- |
 | `id` | `Utf8` | UUID v4 |
-| `content` | `Utf8` | Conteúdo/resumo armazenado |
-| `query` | `Utf8` | Query original do usuário |
-| `created_at` | `Int64` | Unix timestamp (segundos) |
-| `vector` | `FixedSizeList<Float32>[768]` | Embedding nomic-embed-text-v2-moe |
+| `content` | `Utf8` | Stored content/summary |
+| `query` | `Utf8` | Original user query |
+| `created_at` | `Int64` | Unix timestamp (seconds) |
+| `vector` | `FixedSizeList<Float32>[768]` | nomic-embed-text-v2-moe embedding |
 
 ---
 
-## 📝 Licença
+## 📝 License
 
 MIT
